@@ -1,0 +1,61 @@
+variables:
+  GIT_STRATEGY: fetch
+  GIT_SUBMODULE_STRATEGY: none
+
+stages:
+  - build
+  - run
+  - tests
+
+build:
+  tags:
+    - k8s-cvmfs 
+  stage: build
+  image: atlas/analysisbase:21.2.240
+  before_script:
+    - source /release_setup.sh
+  script:
+    - mkdir source build
+    - mkdir source/VBSWgamma
+    - mv CMakeLists.txt  data  README.md  Root  util  VBSWgamma check_inputs.py source/VBSWgamma
+    - mv CMakeLists_ci.txt source/CMakeLists.txt
+    - cd source
+    - git clone https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.cern.ch/atlas-physics/sm/ew/wgamma-vbs-run2/HGamCore.git
+    - cd HGamCore
+    - git checkout vbswy-v00-hgamma_hzy_slc7_v1 
+    - git submodule sync --recursive
+    - git submodule update --init --recursive
+    - cd ../
+    - ls
+    - cd ../build
+    - cmake ../source
+    - make
+  artifacts:
+    paths:
+      - build
+      - source
+    expire_in: 1 hour
+
+.run_analysis:
+  stage: run
+  image: atlas/analysisbase:21.2.227
+  dependencies: 
+    - build
+  before_script:
+    - source /release_setup.sh
+    - source build/${AnalysisBase_PLATFORM}/setup.sh
+  script:
+    - mkdir run
+    - cd run
+    #- >
+    #  runVBSWgamma ../source/VBSWgamma/data/VBSWgamma.config root://eosuser.cern.ch//eos/user/j/jmcgowan/VBS_ANALYSIS/test_data/mc16_13TeV.363270.MGaMcAtNloPy8EG_EWKVgamma.deriv.DAOD_STDM4.e7591_s3126_r9364_p4097/DAOD_STDM4.20930753._000030.pool.root.1 NumEvents: 100
+
+.check_inputs:
+  tags:
+    - k8s-cvmfs 
+  stage: tests
+  dependencies:
+    - build
+  script:
+    - cd source/VBSWgamma
+    - python check_inputs.py
